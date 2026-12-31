@@ -15,14 +15,14 @@ var CFG = {
   "id": "twkan",
   "name": "台灣小說網 (TWKan)",
   "site": "https://twkan.com",
-  "version": "1.0.0",
-  "iconUrl": "https://twkan.com/favicon.ico",
+  "version": "1.1.0",
+  "iconUrl": "https://twkan.com/images/m_ios72.png",
   "lang": "中文, 汉语, 漢語",
   "template": "shuba69_twkan",
   "charset": "auto",
   "cloudflareMode": "auto_then_webview",
   "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
-  "popularUrlPattern": "{site}/novels/hot",
+  "popularUrlPattern": "{site}/novels/class/0_{page}.html",
   "latestUrlPattern": "{site}/novels/newhot_{page}.html",
   "categoryUrlPattern": "{site}/novels/class/{category}_{page}.html",
   "rankUrlPattern": "{site}/novels/{sort}",
@@ -33,17 +33,17 @@ var CFG = {
   "searchExtraParams": "searchtype=all",
   "novelPathPattern": "/book/{id}.html",
   "chapterAjaxPattern": "/ajax_novels/chapterlist/{id}.html",
-  "chapterCatalogFallbackPattern": "/book/{id}/",
+  "chapterCatalogFallbackPattern": "/book/{id}/index.html",
   "listItemSelector": ".newbox ul li, .mybox ul li, #article_list_content li, ul.book_list li, .book-item, .book-coverlist",
   "listTitleSelector": "h3 a, .newnav h3 a, .bookname a, h4.name a, h4.name, a[title]",
   "listLinkSelector": "h3 a, .newnav h3 a, .bookname a, a.imgbox, a.cover, a[href*=\"/book/\"]",
   "listCoverSelector": "img",
-  "novelTitleSelector": ".booknav2 h1, .bookinfo h1, h1",
-  "novelAuthorSelector": ".booknav2 p a[href*=\"author\"], .booknav2 p:contains(\"作者\"), .author a, meta[property=\"og:novel:author\"]",
-  "novelCoverSelector": ".bookimg2 img, .bookimg img, div.cover img, meta[property=\"og:image\"]",
-  "novelSummarySelector": ".navtxt, #intro, #bookIntro, meta[property=\"og:description\"]",
-  "novelStatusSelector": ".booknav2 p, .bookinfo, meta[property=\"og:novel:status\"]",
-  "novelGenresSelector": ".booknav2 p a[href*=\"class\"], .booknav2 p a[href*=\"sort\"], meta[property=\"og:novel:category\"]",
+  "novelTitleSelector": ".booknav2 h1 a, .booknav2 h1, .bookinfo h1, h1",
+  "novelAuthorSelector": ".booknav2 p a[href*=\"/author/\"], .booknav2 p:contains(\"作者\"), .author a, meta[property=\"og:novel:author\"]",
+  "novelCoverSelector": "meta[property=\"og:image\"], .bookimg2 img, .bookimg img, div.cover img",
+  "novelSummarySelector": "meta[property=\"og:description\"], .navtxt p, .navtxt, #intro, #bookIntro",
+  "novelStatusSelector": "meta[property=\"og:novel:status\"], .booknav2 p, .bookinfo",
+  "novelGenresSelector": "meta[property=\"og:novel:category\"], .booknav2 p a[href*=\"/class/\"], .booknav2 p a[href*=\"sort\"]",
   "ongoingKeywords": [
     "連載",
     "连载",
@@ -58,21 +58,26 @@ var CFG = {
     "完结",
     "Completed"
   ],
-  "chapterLinkSelector": "ul li a, #catalog ul li a, .catalog ul li a, .mu_contain ul li a, dl dd a, span.ch-item",
+  "chapterLinkSelector": "ul li a[href*=\"/txt/\"], ul li a, #catalog ul li a, .catalog ul li a, .mu_contain ul li a, dl dd a",
   "chapterNextPageSelector": "a:contains(\"下一頁\"), a:contains(\"下一页\"), .listpage a.onclick",
   "reverseChapters": "auto",
-  "chapterContentSelector": "#txtcontent, .txtnav, .txt_center, #content, #chaptercontent",
+  "chapterContentSelector": "#txtcontent0, #txtcontent, .txtnav, .txt_center, #content, #chaptercontent",
   "chapterRemoveSelectors": [
     "script",
     "style",
     "ins",
+    ".adsbygoogle",
     ".txtinfo",
+    ".txtcenter",
     ".bottom-ad",
     ".contentadv",
     ".hide720",
     ".page1",
     ".ad",
     ".ads",
+    ".social-share",
+    ".share-buttons",
+    "#ad",
     "h1"
   ],
   "chapterFilterWords": [
@@ -291,6 +296,276 @@ function sleep(ms) {
   });
 }
 
+// Pure-JS Base64 decoder (works safely in React Native / Hermes without global atob)
+var STD_B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+function decodeCustomBase64(str, alphabet) {
+  var alpha = alphabet || STD_B64;
+  var clean = String(str || "").replace(/\s+/g, "");
+  var map = {};
+  for (var m = 0; m < alpha.length; m++) {
+    map[alpha.charAt(m)] = m;
+  }
+  var bytes = [];
+  var i = 0;
+  while (i < clean.length) {
+    var c1 = clean.charAt(i++);
+    var c2 = clean.charAt(i++);
+    var c3 = clean.charAt(i++);
+    var c4 = clean.charAt(i++);
+    var a = map[c1];
+    var b = map[c2];
+    if (a === undefined || b === undefined) break;
+    var ci = c3 === "=" || !c3 ? -1 : map[c3];
+    var di = c4 === "=" || !c4 ? -1 : map[c4];
+    var n = (a << 18) | (b << 12) | ((ci < 0 || ci === undefined ? 0 : ci) << 6) | (di < 0 || di === undefined ? 0 : di);
+    bytes.push((n >>> 16) & 255);
+    if (ci >= 0 && ci !== undefined) bytes.push((n >>> 8) & 255);
+    if (di >= 0 && di !== undefined) bytes.push(n & 255);
+  }
+  return new Uint8Array(bytes);
+}
+
+function bytesToLatin1(bytes) {
+  var s = "";
+  for (var i = 0; i < bytes.length; i++) {
+    s += String.fromCharCode(bytes[i]);
+  }
+  return s;
+}
+
+function decodeUtf8Bytes(bytes) {
+  try {
+    if (typeof TextDecoder !== "undefined") {
+      return new TextDecoder("utf-8").decode(bytes);
+    }
+  } catch (e) {}
+  try {
+    return decodeURIComponent(escape(bytesToLatin1(bytes)));
+  } catch (e2) {
+    return bytesToLatin1(bytes);
+  }
+}
+
+function extractShubaKeyArray(code) {
+  var match = code.match(/=\s*\[((?:\(\d+\s*[\^+-]\s*\d+\)\s*,?\s*)+)\]/);
+  if (!match) return null;
+  var key = [];
+  var re = /\((\d+)\s*([\^+-])\s*(\d+)\)/g;
+  var expr;
+  while ((expr = re.exec(match[1])) !== null) {
+    var a = parseInt(expr[1], 10);
+    var op = expr[2];
+    var b = parseInt(expr[3], 10);
+    if (op === "^") key.push(a ^ b);
+    else if (op === "+") key.push(a + b);
+    else key.push(a - b);
+  }
+  return key.length > 0 ? key : null;
+}
+
+function runShubaCipher(code, ciphertext) {
+  // Cipher 5: Custom-alphabet base64 + reverse bytes + XOR key + ((i*mul+add)&255)
+  var alphaMatch = code.match(/"([A-Za-z0-9+/]{10,})"\s*\+\s*"([A-Za-z0-9+/]{10,})"/);
+  if (alphaMatch) {
+    var alphabet = alphaMatch[1] + alphaMatch[2];
+    var key5 = extractShubaKeyArray(code);
+    var linMatch = code.match(/\*\s*(\d+)\s*\+\s*(\d+)\)\s*&\s*255/);
+    if (!key5 || !linMatch) return null;
+    var mul5 = parseInt(linMatch[1], 10);
+    var add5 = parseInt(linMatch[2], 10);
+    var raw5 = decodeCustomBase64(ciphertext, alphabet);
+    var out5 = new Uint8Array(raw5.length);
+    for (var i5 = 0; i5 < raw5.length; i5++) {
+      var b5 = raw5[raw5.length - 1 - i5];
+      out5[i5] = b5 ^ key5[i5 % key5.length] ^ ((i5 * mul5 + add5) & 255);
+    }
+    return out5;
+  }
+
+  // Cipher 4: Base64 + LCG stream cipher + subtract offset
+  if (code.includes("Math.imul")) {
+    var seedMatch = code.match(/=\s*(\d+)\s*>>>\s*0/);
+    var mulMatch = code.match(/Math\.imul\([^,]+,\s*(\d+)\)/);
+    var incMatch = code.match(/\+\s*(\d+)\)\s*>>>\s*0/);
+    var subMatch = code.match(/-\s*(\d+)\s*\+\s*256\)\s*&\s*255/);
+    if (!seedMatch || !mulMatch || !incMatch || !subMatch) return null;
+    var state = parseInt(seedMatch[1], 10) >>> 0;
+    var a4 = parseInt(mulMatch[1], 10);
+    var c4 = parseInt(incMatch[1], 10);
+    var sub4 = parseInt(subMatch[1], 10);
+    var raw4 = decodeCustomBase64(ciphertext, STD_B64);
+    var out4 = new Uint8Array(raw4.length);
+    for (var i4 = 0; i4 < raw4.length; i4++) {
+      state = (Math.imul(state, a4) + c4) >>> 0;
+      out4[i4] = ((raw4[i4] ^ ((state >>> 16) & 255)) - sub4 + 256) & 255;
+    }
+    return out4;
+  }
+
+  // Cipher 3: Base64 + RC4
+  if (code.includes("<256;") || code.includes("< 256;")) {
+    var key3 = extractShubaKeyArray(code);
+    if (!key3) return null;
+    var raw3 = decodeCustomBase64(ciphertext, STD_B64);
+    var s = new Uint8Array(256);
+    for (var k = 0; k < 256; k++) s[k] = k;
+    var j = 0;
+    for (var k2 = 0; k2 < 256; k2++) {
+      j = (j + s[k2] + key3[k2 % key3.length]) & 255;
+      var tmp = s[k2];
+      s[k2] = s[j];
+      s[j] = tmp;
+    }
+    var out3 = new Uint8Array(raw3.length);
+    var x = 0;
+    j = 0;
+    for (var i3 = 0; i3 < raw3.length; i3++) {
+      x = (x + 1) & 255;
+      j = (j + s[x]) & 255;
+      var t3 = s[x];
+      s[x] = s[j];
+      s[j] = t3;
+      out3[i3] = raw3[i3] ^ s[(s[x] + s[j]) & 255];
+    }
+    return out3;
+  }
+
+  // Cipher 1: Reverse-Base64 + Right-Rotate + Rotating-Key XOR
+  var rotMatch = code.match(/>>>\s*(\d+)\)\s*\|\s*\([^)]+<<\s*(\d+)/);
+  if (rotMatch && code.indexOf(".reverse().join('')") !== -1) {
+    var key1 = extractShubaKeyArray(code);
+    if (!key1) return null;
+    var r = parseInt(rotMatch[1], 10);
+    var l = parseInt(rotMatch[2], 10);
+    var raw1 = decodeCustomBase64(ciphertext.split("").reverse().join(""), STD_B64);
+    var out1 = new Uint8Array(raw1.length);
+    for (var i1 = 0; i1 < raw1.length; i1++) {
+      var b1 = raw1[i1];
+      b1 = ((b1 >>> r) | (b1 << l)) & 255;
+      out1[i1] = b1 ^ key1[i1 % key1.length];
+    }
+    return out1;
+  }
+
+  // Cipher 2: Base64 + CBC-Feedback XOR
+  var ivMatch = code.match(/atob\([^)]+\)\s*,\s*_[a-zA-Z0-9_]+\s*=\s*(\d+)\s*,/);
+  var cbcMulMatch = code.match(/\*\s*(\d+)\s*\+\s*_[a-zA-Z0-9_]+\)\s*&\s*255/);
+  if (ivMatch && cbcMulMatch) {
+    var key2 = extractShubaKeyArray(code);
+    if (!key2) return null;
+    var prev = parseInt(ivMatch[1], 10);
+    var mul2 = parseInt(cbcMulMatch[1], 10);
+    var raw2 = decodeCustomBase64(ciphertext, STD_B64);
+    var out2 = new Uint8Array(raw2.length);
+    for (var i2 = 0; i2 < raw2.length; i2++) {
+      var c2 = raw2[i2];
+      out2[i2] = c2 ^ key2[i2 % key2.length] ^ ((i2 * mul2 + prev) & 255);
+      prev = c2;
+    }
+    return out2;
+  }
+
+  return null;
+}
+
+function decryptShubaPagePayload($) {
+  var foundBytes = null;
+  $("script").each(function (_, el) {
+    if (foundBytes) return;
+    var code = $(el).html() || $(el).text() || "";
+    if (!code || code.indexOf(".join('')") === -1 || code.indexOf("getAttribute(") === -1) return;
+    var elMatch = code.match(/document\.getElementById\(["']([^"']+)["']\)/);
+    var attrMatch = code.match(/\.getAttribute\(["'](data-[^"']+)["']\)/);
+    var chunksMatch = code.match(/\+\s*(\[[^\]]+\])\.join\(''\)/);
+    if (!elMatch || !attrMatch || !chunksMatch) return;
+    var targetEl = $("#" + elMatch[1]);
+    if (!targetEl.length) return;
+    var part1 = targetEl.attr(attrMatch[1]) || "";
+    var chunks;
+    try {
+      chunks = JSON.parse(chunksMatch[1]);
+    } catch (e) {
+      return;
+    }
+    var ciphertext = part1 + chunks.join("");
+    var decrypted = runShubaCipher(code, ciphertext);
+    if (decrypted) {
+      foundBytes = decrypted;
+    }
+  });
+  return foundBytes;
+}
+
+function extractShubaTocPage($, baseSite, currentUrl) {
+  var bytes = decryptShubaPagePayload($);
+  if (bytes) {
+    var text = bytesToLatin1(bytes);
+    var lines = text.split("\n");
+    var mode = lines[0];
+    var prefix = lines[1] || "";
+    var suffix = lines[2] || "";
+    var ids = [];
+    if (mode === "1") {
+      var parts = (lines[3] || "").split(",");
+      var n = 0;
+      for (var i = 0; i < parts.length; i++) {
+        if (!parts[i]) continue;
+        n = i === 0 ? parseInt(parts[i], 36) : n + parseInt(parts[i], 36);
+        ids.push(String(n));
+      }
+    } else {
+      ids = (lines[3] || "").split("\t").filter(Boolean);
+    }
+    var items = $("ul.last9 li:not(.title) .ch-item");
+    var decChapters = [];
+    var count = Math.min(items.length, ids.length);
+    for (var j = 0; j < count; j++) {
+      var relUrl = prefix + ids[j] + suffix;
+      var title = $(items[j]).text().replace(/\(\d+\s*\/\s*\d+\)\s*$/, "").trim();
+      var path = normalizePath(relUrl, baseSite);
+      if (path && title) {
+        decChapters.push({ name: title, path: path });
+      }
+    }
+    var pagePrefix = lines[5] || "";
+    var pageSuffix = lines[6] || "";
+    return {
+      chapters: decChapters,
+      pageUrlFor: function (page) {
+        if (pagePrefix) return absoluteUrl(pagePrefix + String(page) + pageSuffix, baseSite);
+        var opt = $("#indexselect-top option").eq(page - 1);
+        var val = opt.attr("value");
+        if (val) return absoluteUrl(val, baseSite);
+        var m = String(currentUrl || "").match(/(\/indexlist\/\d+)/i);
+        return m ? absoluteUrl(m[1] + "/" + page + "/", baseSite) : "";
+      }
+    };
+  }
+
+  // Fallback for non-encrypted TOC pages
+  var fallbackChapters = [];
+  $(".last9 li:not(.title) a, .last9 li:not(.title) span.protected-chapter-link").each(function (_, el) {
+    var $el = $(el);
+    var href = $el.attr("href") || $el.attr("data-cid-url") || "";
+    var name = $el.text().replace(/\(\d+\s*\/\s*\d+\)\s*$/, "").trim();
+    var path = normalizePath(href, baseSite);
+    if (path && name && !/^javascript:/i.test(path)) {
+      fallbackChapters.push({ name: name, path: path });
+    }
+  });
+  return {
+    chapters: fallbackChapters,
+    pageUrlFor: function (page) {
+      var opt = $("#indexselect-top option").eq(page - 1);
+      var val = opt.attr("value");
+      if (val) return absoluteUrl(val, baseSite);
+      var m = String(currentUrl || "").match(/(\/indexlist\/\d+)/i);
+      return m ? absoluteUrl(m[1] + "/" + page + "/", baseSite) : "";
+    }
+  };
+}
+
 function TwkanPlugin() {
   this.id = CFG.id;
   this.name = CFG.name;
@@ -308,19 +583,27 @@ function TwkanPlugin() {
     : undefined;
   this.filters = {
   "sort": {
-    "label": "الترتيب / القائمة (排行)",
-    "value": "hot",
+    "label": "القائمة / الترتيب (排行)",
+    "value": "class",
     "options": [
       {
-        "label": "الأكثر شهرة (熱門排行榜)",
+        "label": "تصفح كل الروايات (صفحات متعددة)",
+        "value": "class"
+      },
+      {
+        "label": "الأكثر شهرة (صفحة واحدة · 熱門)",
         "value": "hot"
       },
       {
-        "label": "المكتملة (完本小說)",
+        "label": "المكتملة (صفحة واحدة · 完本)",
         "value": "full"
       },
       {
-        "label": "الأحدث (最新上架)",
+        "label": "آخر التحديثات (صفحة واحدة · /last)",
+        "value": "last"
+      },
+      {
+        "label": "الكتب الجديدة (最新上架)",
         "value": "newhot"
       }
     ],
@@ -404,7 +687,18 @@ TwkanPlugin.prototype.requestHtml = async function (url, options) {
   }
 
   var maxAttempts = opts.allowSoftRetry === false ? 1 : 2;
+  var canUseWebview = method === "GET" && typeof fetchLib.fetchViaWebview === "function";
   var lastErr = null;
+
+  // For webview_first mode on GET requests, try LNReader's hidden WebView first
+  if (CFG.cloudflareMode === "webview_first" && canUseWebview) {
+    try {
+      var wvFirst = await fetchLib.fetchViaWebview(url, { timeoutMs: 35000, settleMs: 600 });
+      if (wvFirst && (wvFirst.ok || wvFirst.html) && wvFirst.html && !isChallengeHtml(wvFirst.html, 200)) {
+        return { html: wvFirst.html, finalUrl: url, status: 200 };
+      }
+    } catch (wvErr) {}
+  }
 
   for (var attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
@@ -415,11 +709,13 @@ TwkanPlugin.prototype.requestHtml = async function (url, options) {
       var finalUrl = res.url || url;
 
       if (isChallengeHtml(html, res.status)) {
-        if (typeof fetchLib.fetchViaWebview === "function" && typeof window !== "undefined") {
-          var wv = await fetchLib.fetchViaWebview(url, { timeoutMs: 25000, settleMs: 1200 });
-          if (wv && wv.ok && wv.html && !isChallengeHtml(wv.html, 200)) {
-            return { html: wv.html, finalUrl: url, status: 200 };
-          }
+        if (canUseWebview) {
+          try {
+            var wv = await fetchLib.fetchViaWebview(url, { timeoutMs: 35000, settleMs: 600 });
+            if (wv && (wv.ok || wv.html) && wv.html && !isChallengeHtml(wv.html, 200)) {
+              return { html: wv.html, finalUrl: url, status: 200 };
+            }
+          } catch (wvErr2) {}
         }
         throw makeCloudflareError(url, res.status, "Challenge detected");
       }
@@ -665,40 +961,77 @@ TwkanPlugin.prototype.buildPopularUrl = function (pageNo, showLatestNovels, filt
   var catVal = filters && filters.category ? String(filters.category.value || "") : "";
 
   var tpl = "";
+  var singlePage = false;
+
   if (showLatestNovels) {
     tpl = CFG.latestUrlPattern || CFG.popularUrlPattern;
   } else if (catVal && catVal !== "0" && catVal !== "all" && catVal !== "none") {
     tpl = CFG.categoryUrlPattern || CFG.popularUrlPattern;
+  } else if (sortVal === "home") {
+    tpl = this.site + "/";
+    singlePage = true;
+  } else if (sortVal === "last" && /twkan/i.test(this.site)) {
+    tpl = this.site + "/last";
+    singlePage = true;
+  } else if (sortVal === "hot" && /twkan/i.test(this.site)) {
+    tpl = this.site + "/novels/hot";
+    singlePage = true;
   } else if (sortVal === "full" && CFG.fullUrlPattern) {
     tpl = CFG.fullUrlPattern;
   } else if (sortVal === "newhot" && CFG.latestUrlPattern) {
     tpl = CFG.latestUrlPattern;
+  } else if (sortVal === "class" && CFG.categoryUrlPattern) {
+    tpl = CFG.categoryUrlPattern;
+    catVal = catVal || "0";
   } else if (sortVal && sortVal !== "hot" && sortVal !== "popular" && CFG.rankUrlPattern) {
     tpl = CFG.rankUrlPattern;
   } else {
     tpl = CFG.popularUrlPattern;
   }
 
-  var url = tpl
+  if (!tpl.includes("{page}")) {
+    singlePage = true;
+  }
+
+  if (singlePage && page > 1) {
+    return null;
+  }
+
+  return tpl
     .replace(/\{site\}/g, this.site)
     .replace(/\{page\}/g, String(page))
     .replace(/\{category\}/g, encodeURIComponent(catVal || "0"))
     .replace(/\{sort\}/g, encodeURIComponent(sortVal || "hot"));
-
-  if (page > 1 && !tpl.includes("{page}")) {
-    if (/\/novels\/(hot|full)\/?$/i.test(url)) {
-      url = url.replace(/\/?$/, "") + "/" + page + ".html";
-    } else {
-      url += (url.includes("?") ? "&" : "?") + "page=" + page;
-    }
-  }
-  return url;
 };
 
 TwkanPlugin.prototype.popularNovels = async function (pageNo, options) {
   var opts = options || {};
-  var url = this.buildPopularUrl(pageNo, Boolean(opts.showLatestNovels), opts.filters);
-  var res = await this.requestHtml(url, { referer: this.site + "/" });
+  var page = pageNo || 1;
+  var url = this.buildPopularUrl(page, Boolean(opts.showLatestNovels), opts.filters);
+
+  // Single-page lists (e.g. /novels/hot, /novels/full, /last, homepage) return [] on page > 1 instead of 404
+  if (!url) {
+    return [];
+  }
+
+  var res = await this.requestHtml(url, {
+    referer: this.site + "/",
+    allowNotFound: true
+  });
+
+  if (res.status === 404 || !res.html) {
+    if (page > 1) {
+      return [];
+    }
+    // Page 1 route returned 404 (e.g. mirror domain difference) -> gracefully fall back to homepage
+    var homeUrl = this.site + "/";
+    if (!isSameUrl(url, homeUrl)) {
+      var homeRes = await this.requestHtml(homeUrl, { referer: homeUrl });
+      return this.parseNovelListFromHtml(homeRes.html);
+    }
+    return [];
+  }
+
   return this.parseNovelListFromHtml(res.html);
 };
 
@@ -810,6 +1143,9 @@ TwkanPlugin.prototype.parseNovel = async function (novelPath) {
   var coverEl = $(CFG.novelCoverSelector).first();
   var coverRaw = coverEl.attr("content") || coverEl.attr("data-src") || coverEl.attr("data-original") || coverEl.attr("src");
   var cover = coverRaw ? absoluteUrl(coverRaw, this.site) : undefined;
+  if (!cover && bookId && /twkan/i.test(this.site)) {
+    cover = this.site + "/files/article/image/" + bookId.substring(0, 2) + "/" + bookId + "/" + bookId + "s.jpg";
+  }
 
   var authorEl = $(CFG.novelAuthorSelector).first();
   var author = (authorEl.attr("content") || authorEl.text() || "")
@@ -857,68 +1193,99 @@ TwkanPlugin.prototype.parseNovel = async function (novelPath) {
   // Collect chapters from ALL available endpoints and pick the fullest list
   var bestChapters = this.extractChaptersFromDom($, bookId);
 
-  // Strategy A: AJAX full chapter list endpoint (e.g., twkan & 69shuba /ajax_novels/chapterlist/{id}.html)
-  if (CFG.chapterAjaxPattern && (bookId || CFG.chapterAjaxPattern.includes("{novelPath}"))) {
-    var ajaxPath = CFG.chapterAjaxPattern
-      .replace(/\{id\}/g, bookId)
-      .replace(/\{novelPath\}/g, path.replace(/\/?$/, "/"));
-    var ajaxUrl = absoluteUrl(ajaxPath, this.site);
-    try {
-      var isMadaraAjax = CFG.template === "madara" || /ajax\/chapters/i.test(ajaxPath);
-      var ajaxRes = await this.requestHtml(ajaxUrl, {
-        method: isMadaraAjax ? "POST" : "GET",
-        referer: url,
-        headers: { "X-Requested-With": "XMLHttpRequest" },
-        allowNotFound: true,
-        allowSoftRetry: false
-      });
-      if (ajaxRes && ajaxRes.html) {
-        var $ajax = load(ajaxRes.html);
-        var ajaxChapters = this.extractChaptersFromDom($ajax, bookId);
-        if (ajaxChapters.length > bestChapters.length) {
-          bestChapters = ajaxChapters;
-        }
+  // Special engine for 69shuba.tw encrypted /indexlist/{id}/ TOC + multi-page pagination
+  if (CFG.template === "shuba69tw" || /69shuba\.tw/i.test(this.site)) {
+    var tocLinkHref = $('table.book-op a[href^="/indexlist/"], ul.last9 li.more a[href^="/indexlist/"], a[href^="/indexlist/"]').first().attr("href");
+    var tocStartUrl = tocLinkHref
+      ? absoluteUrl(tocLinkHref, this.site)
+      : bookId
+      ? this.site + "/indexlist/" + bookId + "/"
+      : "";
+    if (tocStartUrl) {
+      var tocRes = await this.requestHtml(tocStartUrl, { referer: url, allowNotFound: true });
+      var $toc = tocRes && tocRes.html ? load(tocRes.html) : $;
+      var firstToc = extractShubaTocPage($toc, this.site, tocStartUrl);
+      var collected = firstToc.chapters.slice();
+      var totalTocPages = $toc("#indexselect-top option").length || 1;
+      for (var tp = 2; tp <= totalTocPages && tp <= 50; tp++) {
+        var nextTocUrl = firstToc.pageUrlFor(tp);
+        if (!nextTocUrl) break;
+        await sleep(350);
+        var nextTocRes = await this.requestHtml(nextTocUrl, {
+          referer: tocStartUrl,
+          allowNotFound: true,
+          allowSoftRetry: false
+        });
+        if (!nextTocRes || !nextTocRes.html) break;
+        var $nextToc = load(nextTocRes.html);
+        var part = extractShubaTocPage($nextToc, this.site, nextTocUrl).chapters;
+        for (var pi = 0; pi < part.length; pi++) collected.push(part[pi]);
       }
-    } catch (e) {
-      // Do not fail whole novel if AJAX endpoint is absent; fall through to catalog fallback
-      if (e && (e.status === 403 || e.status === 503) && bestChapters.length === 0) throw e;
+      if (collected.length > bestChapters.length) {
+        bestChapters = collected;
+      }
     }
-  }
-
-  // Strategy B: Full catalog page fallback (e.g., /book/{id}/, /book/{id}/index.html, /indexlist/{id}/)
-  var catalogCandidates = [];
-  if (CFG.chapterCatalogFallbackPattern && (bookId || CFG.chapterCatalogFallbackPattern.includes("{novelPath}"))) {
-    catalogCandidates.push(
-      CFG.chapterCatalogFallbackPattern
+  } else {
+    // Strategy A: AJAX full chapter list endpoint (e.g., twkan & 69shuba /ajax_novels/chapterlist/{id}.html)
+    if (CFG.chapterAjaxPattern && (bookId || CFG.chapterAjaxPattern.includes("{novelPath}"))) {
+      var ajaxPath = CFG.chapterAjaxPattern
         .replace(/\{id\}/g, bookId)
-        .replace(/\{novelPath\}/g, path.replace(/\/?$/, "/"))
-    );
-  }
-  if (bookId && CFG.template === "shuba69_twkan") {
-    catalogCandidates.push("/book/" + bookId + "/");
-    catalogCandidates.push("/book/" + bookId + "/index.html");
-    catalogCandidates.push("/indexlist/" + bookId + "/");
-  }
-  // Check explicit "full catalog" links on the page
-  $('a:contains("完整目錄"), a:contains("完整目录"), a:contains("查看全部"), a:contains("全部章節"), a:contains("全部章节"), dd.all a').each(function (_, el) {
-    var h = $(el).attr("href");
-    if (h) catalogCandidates.push(h);
-  });
-
-  var triedCatalog = {};
-  for (var ci = 0; ci < catalogCandidates.length; ci++) {
-    var candUrl = absoluteUrl(catalogCandidates[ci], this.site);
-    if (!candUrl || triedCatalog[candUrl] || isSameUrl(candUrl, url)) continue;
-    triedCatalog[candUrl] = true;
-    // Skip extra catalog requests if AJAX already returned a large complete list
-    if (bestChapters.length >= 25 && ci > 0) break;
-    try {
-      var catChapters = await this.fetchPaginatedChapters(candUrl, bookId, [], url);
-      if (catChapters.length > bestChapters.length) {
-        bestChapters = catChapters;
+        .replace(/\{novelPath\}/g, path.replace(/\/?$/, "/"));
+      var ajaxUrl = absoluteUrl(ajaxPath, this.site);
+      try {
+        var isMadaraAjax = CFG.template === "madara" || /ajax\/chapters/i.test(ajaxPath);
+        var ajaxRes = await this.requestHtml(ajaxUrl, {
+          method: isMadaraAjax ? "POST" : "GET",
+          referer: url,
+          headers: { "X-Requested-With": "XMLHttpRequest" },
+          allowNotFound: true,
+          allowSoftRetry: false
+        });
+        if (ajaxRes && ajaxRes.html) {
+          var $ajax = load(ajaxRes.html);
+          var ajaxChapters = this.extractChaptersFromDom($ajax, bookId);
+          if (ajaxChapters.length > bestChapters.length) {
+            bestChapters = ajaxChapters;
+          }
+        }
+      } catch (e) {
+        if (e && (e.status === 403 || e.status === 503) && bestChapters.length === 0) throw e;
       }
-    } catch (e) {
-      if (e && (e.status === 403 || e.status === 503) && bestChapters.length === 0) throw e;
+    }
+
+    // Strategy B: Full catalog page fallback (e.g., /book/{id}/, /book/{id}/index.html, /indexlist/{id}/)
+    var catalogCandidates = [];
+    if (CFG.chapterCatalogFallbackPattern && (bookId || CFG.chapterCatalogFallbackPattern.includes("{novelPath}"))) {
+      catalogCandidates.push(
+        CFG.chapterCatalogFallbackPattern
+          .replace(/\{id\}/g, bookId)
+          .replace(/\{novelPath\}/g, path.replace(/\/?$/, "/"))
+      );
+    }
+    if (bookId && CFG.template === "shuba69_twkan") {
+      catalogCandidates.push("/book/" + bookId + "/index.html");
+      catalogCandidates.push("/book/" + bookId + "/");
+      catalogCandidates.push("/indexlist/" + bookId + "/");
+    }
+    $('a:contains("完整目錄"), a:contains("完整目录"), a:contains("查看全部"), a:contains("全部章節"), a:contains("全部章节"), dd.all a').each(function (_, el) {
+      var h = $(el).attr("href");
+      if (h) catalogCandidates.push(h);
+    });
+
+    var triedCatalog = {};
+    for (var ci = 0; ci < catalogCandidates.length; ci++) {
+      var candUrl = absoluteUrl(catalogCandidates[ci], this.site);
+      if (!candUrl || triedCatalog[candUrl] || isSameUrl(candUrl, url)) continue;
+      triedCatalog[candUrl] = true;
+      if (bestChapters.length >= 25 && ci > 0) break;
+      try {
+        var catChapters = await this.fetchPaginatedChapters(candUrl, bookId, [], url);
+        if (catChapters.length > bestChapters.length) {
+          bestChapters = catChapters;
+        }
+      } catch (e) {
+        if (e && (e.status === 403 || e.status === 503) && bestChapters.length === 0) throw e;
+      }
     }
   }
 
@@ -937,22 +1304,69 @@ TwkanPlugin.prototype.parseNovel = async function (novelPath) {
 TwkanPlugin.prototype.parseChapter = async function (chapterPath) {
   var path = normalizePath(chapterPath, this.site) || chapterPath;
   var url = this.resolveUrl(path, false);
-  var res = await this.requestHtml(url, { referer: this.site + "/" });
-  var $ = load(res.html);
 
-  var $content = $(CFG.chapterContentSelector).first();
-  if (!$content.length) {
-    $content = $("article, main, body").first();
+  var rawHtml = "";
+  if (CFG.template === "shuba69tw" || /69shuba\.tw/i.test(this.site)) {
+    var visited = {};
+    var curUrl = url;
+    var parts = [];
+    for (var pageIdx = 0; pageIdx < 12; pageIdx++) {
+      if (!curUrl || visited[curUrl]) break;
+      visited[curUrl] = true;
+      var cRes = await this.requestHtml(curUrl, { referer: this.site + "/" });
+      var $c = load(cRes.html);
+      var encBytes = decryptShubaPagePayload($c);
+      var nextUrl = "";
+      if (encBytes) {
+        var jsonStr = decodeUtf8Bytes(encBytes);
+        try {
+          var payload = JSON.parse(jsonStr);
+          if (payload && Array.isArray(payload.c) && Array.isArray(payload.o)) {
+            var assembled = "";
+            for (var oi = 0; oi < payload.o.length; oi++) {
+              assembled += payload.c[payload.o[oi]] || "";
+            }
+            if (assembled) parts.push(assembled);
+          }
+          var nextBtnText = $c("#pb_next").text().trim();
+          if (payload && payload.n && (/下一頁|下一页/.test(nextBtnText) || /_\d+/.test(payload.n))) {
+            nextUrl = absoluteUrl(payload.n, curUrl);
+          }
+        } catch (je) {}
+      }
+      if (parts.length === pageIdx) {
+        var $fb = $c(CFG.chapterContentSelector).first();
+        if (!$fb.length) $fb = $c("#nr1, article, main, body").first();
+        var rm = CFG.chapterRemoveSelectors || [];
+        for (var ri = 0; ri < rm.length; ri++) {
+          try { $fb.find(rm[ri]).remove(); } catch (e) {}
+        }
+        parts.push($fb.html() || "");
+      }
+      if (!nextUrl) break;
+      curUrl = nextUrl;
+      await sleep(300);
+    }
+    rawHtml = parts.join("\n");
+  } else {
+    var res = await this.requestHtml(url, { referer: this.site + "/" });
+    var $ = load(res.html);
+
+    var $content = $(CFG.chapterContentSelector).first();
+    if (!$content.length) {
+      $content = $("article, main, body").first();
+    }
+
+    var removeSelectors = CFG.chapterRemoveSelectors || [];
+    for (var i = 0; i < removeSelectors.length; i++) {
+      try {
+        $content.find(removeSelectors[i]).remove();
+      } catch (e) {}
+    }
+
+    rawHtml = $content.html() || "";
   }
 
-  var removeSelectors = CFG.chapterRemoveSelectors || [];
-  for (var i = 0; i < removeSelectors.length; i++) {
-    try {
-      $content.find(removeSelectors[i]).remove();
-    } catch (e) {}
-  }
-
-  var rawHtml = $content.html() || "";
   var textWithBreaks = rawHtml
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/p>/gi, "\n")

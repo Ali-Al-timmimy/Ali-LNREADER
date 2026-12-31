@@ -16,23 +16,31 @@ class TwkanPlugin implements Plugin.PluginBase {
   name = "台灣小說網 (TWKan)";
   icon = "src/cn/twkan/icon.png";
   site = "https://twkan.com";
-  version = "1.0.0";
+  version = "1.1.0";
   webStorageUtilized = false;
   filters = {
   "sort": {
-    "label": "الترتيب / القائمة (排行)",
-    "value": "hot",
+    "label": "القائمة / الترتيب (排行)",
+    "value": "class",
     "options": [
       {
-        "label": "الأكثر شهرة (熱門排行榜)",
+        "label": "تصفح كل الروايات (صفحات متعددة)",
+        "value": "class"
+      },
+      {
+        "label": "الأكثر شهرة (صفحة واحدة · 熱門)",
         "value": "hot"
       },
       {
-        "label": "المكتملة (完本小說)",
+        "label": "المكتملة (صفحة واحدة · 完本)",
         "value": "full"
       },
       {
-        "label": "الأحدث (最新上架)",
+        "label": "آخر التحديثات (صفحة واحدة · /last)",
+        "value": "last"
+      },
+      {
+        "label": "الكتب الجديدة (最新上架)",
         "value": "newhot"
       }
     ],
@@ -86,7 +94,7 @@ class TwkanPlugin implements Plugin.PluginBase {
   private readonly userAgent = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
   private readonly novelPathPattern = "/book/{id}.html";
   private readonly chapterAjaxPattern = "/ajax_novels/chapterlist/{id}.html";
-  private readonly chapterCatalogFallbackPattern = "/book/{id}/";
+  private readonly chapterCatalogFallbackPattern = "/book/{id}/index.html";
   private readonly searchUrl = "{site}/search";
   private readonly searchMethod = "POST";
   private readonly searchQueryParam = "searchkey";
@@ -129,7 +137,7 @@ class TwkanPlugin implements Plugin.PluginBase {
       ? "{site}/novels/class/{category}_{page}.html"
       : sortVal === 'full'
       ? "{site}/novels/full"
-      : "{site}/novels/hot";
+      : "{site}/novels/class/0_{page}.html";
     const url = tpl
       .replace('{site}', this.site)
       .replace('{page}', String(pageNo))
@@ -154,7 +162,7 @@ class TwkanPlugin implements Plugin.PluginBase {
       const path = this.novelPathPattern.replace('{id}', query.replace(/^#/, ''));
       const html = await this.requestHtml(this.resolveUrl(path));
       const $ = parseHTML(html);
-      const name = $(".booknav2 h1, .bookinfo h1, h1").first().text().trim();
+      const name = $(".booknav2 h1 a, .booknav2 h1, .bookinfo h1, h1").first().text().trim();
       return name ? [{ name, path }] : [];
     }
     const url = this.searchUrl.replace('{site}', this.site).replace('{query}', encodeURIComponent(query));
@@ -189,7 +197,7 @@ class TwkanPlugin implements Plugin.PluginBase {
         { headers: { 'X-Requested-With': 'XMLHttpRequest' } },
       );
       const $ajax = parseHTML(ajaxHtml);
-      $ajax("ul li a, #catalog ul li a, .catalog ul li a, .mu_contain ul li a, dl dd a, span.ch-item").each((_, el) => {
+      $ajax("ul li a[href*=\"/txt/\"], ul li a, #catalog ul li a, .catalog ul li a, .mu_contain ul li a, dl dd a").each((_, el) => {
         const href = $ajax(el).attr('href');
         const name = $ajax(el).text().trim();
         if (href && name) chapters.push({ name, path: href.replace(this.site, '') });
@@ -201,7 +209,7 @@ class TwkanPlugin implements Plugin.PluginBase {
         this.resolveUrl(this.chapterCatalogFallbackPattern.replace('{id}', bookId)),
       );
       const $cat = parseHTML(catHtml);
-      $cat("ul li a, #catalog ul li a, .catalog ul li a, .mu_contain ul li a, dl dd a, span.ch-item").each((_, el) => {
+      $cat("ul li a[href*=\"/txt/\"], ul li a, #catalog ul li a, .catalog ul li a, .mu_contain ul li a, dl dd a").each((_, el) => {
         const href = $cat(el).attr('href');
         const name = $cat(el).text().trim();
         if (href && name) chapters.push({ name, path: href.replace(this.site, '') });
@@ -210,10 +218,10 @@ class TwkanPlugin implements Plugin.PluginBase {
 
     return {
       path: novelPath,
-      name: $(".booknav2 h1, .bookinfo h1, h1").first().text().trim(),
-      cover: $(".bookimg2 img, .bookimg img, div.cover img, meta[property=\"og:image\"]").first().attr('src'),
-      author: $(".booknav2 p a[href*=\"author\"], .booknav2 p:contains(\"作者\"), .author a, meta[property=\"og:novel:author\"]").first().text().trim(),
-      summary: $(".navtxt, #intro, #bookIntro, meta[property=\"og:description\"]").first().text().trim(),
+      name: $(".booknav2 h1 a, .booknav2 h1, .bookinfo h1, h1").first().text().trim(),
+      cover: $("meta[property=\"og:image\"], .bookimg2 img, .bookimg img, div.cover img").first().attr('src'),
+      author: $(".booknav2 p a[href*=\"/author/\"], .booknav2 p:contains(\"作者\"), .author a, meta[property=\"og:novel:author\"]").first().text().trim(),
+      summary: $("meta[property=\"og:description\"], .navtxt p, .navtxt, #intro, #bookIntro").first().text().trim(),
       status: NovelStatus.Ongoing,
       chapters: chapters.map((c, idx) => ({ ...c, chapterNumber: idx + 1 })),
     };
@@ -222,8 +230,8 @@ class TwkanPlugin implements Plugin.PluginBase {
   async parseChapter(chapterPath: string): Promise<string> {
     const html = await this.requestHtml(this.resolveUrl(chapterPath));
     const $ = parseHTML(html);
-    const content = $("#txtcontent, .txtnav, .txt_center, #content, #chaptercontent").first();
-    content.find("script, style, ins, .txtinfo, .bottom-ad, .contentadv, .hide720, .page1, .ad, .ads, h1").remove();
+    const content = $("#txtcontent0, #txtcontent, .txtnav, .txt_center, #content, #chaptercontent").first();
+    content.find("script, style, ins, .adsbygoogle, .txtinfo, .txtcenter, .bottom-ad, .contentadv, .hide720, .page1, .ad, .ads, .social-share, .share-buttons, #ad, h1").remove();
     return content
       .text()
       .split(/\r?\n/)

@@ -16,24 +16,20 @@ class Site69shubatwPlugin implements Plugin.PluginBase {
   name = "69書吧 (69shuba.tw)";
   icon = "src/cn/69shubatw/icon.png";
   site = "https://69shuba.tw";
-  version = "1.0.0";
+  version = "1.1.0";
   webStorageUtilized = false;
   filters = {
   "sort": {
-    "label": "الترتيب / القائمة (排行)",
-    "value": "hot",
+    "label": "القسم / الترتيب",
+    "value": "home",
     "options": [
       {
-        "label": "الأكثر قراءة (熱門榜)",
-        "value": "hot"
+        "label": "الرئيسية (首頁 · مضمون 100%)",
+        "value": "home"
       },
       {
-        "label": "المكتملة (完本小說)",
+        "label": "المكتملة (全本)",
         "value": "full"
-      },
-      {
-        "label": "الأحدث (最新入庫)",
-        "value": "newhot"
       }
     ],
     "type": FilterTypes.Picker
@@ -43,56 +39,36 @@ class Site69shubatwPlugin implements Plugin.PluginBase {
     "value": "0",
     "options": [
       {
-        "label": "الكل (全部分類)",
+        "label": "الكل (الرئيسية)",
         "value": "0"
       },
       {
-        "label": "خيال وسحر (玄幻魔法)",
+        "label": "خيال (玄幻)",
         "value": "1"
       },
       {
-        "label": "شيانشيا وووشيا (修真武俠)",
+        "label": "ووشيا وشيانشيا (修真)",
         "value": "2"
       },
       {
-        "label": "رومانسية (言情小說)",
+        "label": "حضري (都市)",
         "value": "3"
       },
       {
-        "label": "تاريخي وعسكري (歷史軍事)",
+        "label": "تاريخي (歷史)",
         "value": "4"
       },
       {
-        "label": "ألعاب ورياضة (遊戲競技)",
+        "label": "خيال علمي (科幻)",
         "value": "5"
       },
       {
-        "label": "خيال علمي (科幻空間)",
+        "label": "ألعاب (遊戲)",
         "value": "6"
       },
       {
-        "label": "تشويق ورعب (懸疑驚悚)",
+        "label": "أخرى (其他)",
         "value": "7"
-      },
-      {
-        "label": "فانفيكشن (同人小說)",
-        "value": "8"
-      },
-      {
-        "label": "إداري وحياة (官場職場)",
-        "value": "9"
-      },
-      {
-        "label": "انتقال لعوالم (穿越架空)",
-        "value": "10"
-      },
-      {
-        "label": "مدرسي وشبابي (青春校園)",
-        "value": "11"
-      },
-      {
-        "label": "أخرى (其他類型)",
-        "value": "12"
       }
     ],
     "type": FilterTypes.Picker
@@ -100,9 +76,9 @@ class Site69shubatwPlugin implements Plugin.PluginBase {
 } satisfies Filters;
 
   private readonly userAgent = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
-  private readonly novelPathPattern = "/book/{id}.html";
-  private readonly chapterAjaxPattern = "/ajax_novels/chapterlist/{id}.html";
-  private readonly chapterCatalogFallbackPattern = "/book/{id}/";
+  private readonly novelPathPattern = "/book/{id}/";
+  private readonly chapterAjaxPattern = "";
+  private readonly chapterCatalogFallbackPattern = "/indexlist/{id}/";
   private readonly searchUrl = "{site}/search";
   private readonly searchMethod = "POST";
   private readonly searchQueryParam = "searchkey";
@@ -140,12 +116,12 @@ class Site69shubatwPlugin implements Plugin.PluginBase {
     const sortVal = filters?.sort?.value;
     const catVal = filters?.category?.value;
     const tpl = showLatestNovels
-      ? "{site}/novels/newhot_{page}.html"
+      ? "{site}/"
       : catVal && catVal !== '0'
-      ? "{site}/novels/class/{category}_{page}.html"
+      ? "{site}/fenlei/{category}_{page}.html"
       : sortVal === 'full'
-      ? "{site}/novels/full"
-      : "{site}/novels/hot";
+      ? "{site}/quanben/"
+      : "{site}/";
     const url = tpl
       .replace('{site}', this.site)
       .replace('{page}', String(pageNo))
@@ -154,9 +130,9 @@ class Site69shubatwPlugin implements Plugin.PluginBase {
     const html = await this.requestHtml(url);
     const $ = parseHTML(html);
     const novels: Plugin.NovelItem[] = [];
-    $(".newbox ul li, .mybox ul li, #article_list_content li, ul.book_list li, .book-coverlist, .search-list li, .list_box li").each((_, el) => {
-      const link = $(el).find("h3 a, .newnav h3 a, .bookname a, a.imgbox, a.cover, a[href*=\"/book/\"]").first().attr('href');
-      const name = $(el).find("h3 a, .newnav h3 a, .bookname a, h4.name a, h4.name, a.name, a[title]").first().text().trim();
+    $(".book-coverlist, .newbox ul li, .mybox ul li, .list_box li, .search-list li, .item, .bookbox, article").each((_, el) => {
+      const link = $(el).find("a[href*=\"/book/\"]").first().attr('href');
+      const name = $(el).find("h3 a, h4 a, .name a, .title a, a[title], a").first().text().trim();
       const cover = $(el).find("img").first().attr('src');
       if (link && name) novels.push({ name, path: link.replace(this.site, ''), cover });
     });
@@ -170,7 +146,7 @@ class Site69shubatwPlugin implements Plugin.PluginBase {
       const path = this.novelPathPattern.replace('{id}', query.replace(/^#/, ''));
       const html = await this.requestHtml(this.resolveUrl(path));
       const $ = parseHTML(html);
-      const name = $(".booknav2 h1, .bookinfo h1, .booklib h1, h1").first().text().trim();
+      const name = $(".bookinfo .info h1, .info h1, .booknav2 h1, h1").first().text().trim();
       return name ? [{ name, path }] : [];
     }
     const url = this.searchUrl.replace('{site}', this.site).replace('{query}', encodeURIComponent(query));
@@ -184,9 +160,9 @@ class Site69shubatwPlugin implements Plugin.PluginBase {
         : await this.requestHtml(`${url}${url.includes('?') ? '&' : '?'}${this.searchQueryParam}=${encodeURIComponent(query)}`);
     const $ = parseHTML(html);
     const novels: Plugin.NovelItem[] = [];
-    $(".newbox ul li, .mybox ul li, #article_list_content li, ul.book_list li, .book-coverlist, .search-list li, .list_box li").each((_, el) => {
-      const link = $(el).find("h3 a, .newnav h3 a, .bookname a, a.imgbox, a.cover, a[href*=\"/book/\"]").first().attr('href');
-      const name = $(el).find("h3 a, .newnav h3 a, .bookname a, h4.name a, h4.name, a.name, a[title]").first().text().trim();
+    $(".book-coverlist, .newbox ul li, .mybox ul li, .list_box li, .search-list li, .item, .bookbox, article").each((_, el) => {
+      const link = $(el).find("a[href*=\"/book/\"]").first().attr('href');
+      const name = $(el).find("h3 a, h4 a, .name a, .title a, a[title], a").first().text().trim();
       if (link && name) novels.push({ name, path: link.replace(this.site, '') });
     });
     return novels;
@@ -205,7 +181,7 @@ class Site69shubatwPlugin implements Plugin.PluginBase {
         { headers: { 'X-Requested-With': 'XMLHttpRequest' } },
       );
       const $ajax = parseHTML(ajaxHtml);
-      $ajax("ul li a, #catalog ul li a, .catalog ul li a, .mu_contain ul li a, dl.panel-chapterlist dd a, dl dd a, span.ch-item").each((_, el) => {
+      $ajax("ul.last9 li:not(.title) a, ul.last9 li:not(.title) span.protected-chapter-link, ul.last9 li:not(.title) .ch-item, ul li a[href*=\"/txt/\"], ul li a[href*=\"/read/\"]").each((_, el) => {
         const href = $ajax(el).attr('href');
         const name = $ajax(el).text().trim();
         if (href && name) chapters.push({ name, path: href.replace(this.site, '') });
@@ -217,7 +193,7 @@ class Site69shubatwPlugin implements Plugin.PluginBase {
         this.resolveUrl(this.chapterCatalogFallbackPattern.replace('{id}', bookId)),
       );
       const $cat = parseHTML(catHtml);
-      $cat("ul li a, #catalog ul li a, .catalog ul li a, .mu_contain ul li a, dl.panel-chapterlist dd a, dl dd a, span.ch-item").each((_, el) => {
+      $cat("ul.last9 li:not(.title) a, ul.last9 li:not(.title) span.protected-chapter-link, ul.last9 li:not(.title) .ch-item, ul li a[href*=\"/txt/\"], ul li a[href*=\"/read/\"]").each((_, el) => {
         const href = $cat(el).attr('href');
         const name = $cat(el).text().trim();
         if (href && name) chapters.push({ name, path: href.replace(this.site, '') });
@@ -226,10 +202,10 @@ class Site69shubatwPlugin implements Plugin.PluginBase {
 
     return {
       path: novelPath,
-      name: $(".booknav2 h1, .bookinfo h1, .booklib h1, h1").first().text().trim(),
-      cover: $(".bookimg2 img, .bookimg img, div.cover img, meta[property=\"og:image\"]").first().attr('src'),
-      author: $(".booknav2 p a[href*=\"author\"], .booknav2 p:contains(\"作者\"), .caption-bookinfo p a, .author a, meta[property=\"og:novel:author\"]").first().text().trim(),
-      summary: $(".navtxt, #bookIntro, #intro, meta[property=\"og:description\"]").first().text().trim(),
+      name: $(".bookinfo .info h1, .info h1, .booknav2 h1, h1").first().text().trim(),
+      cover: $(".bookinfo img, meta[property=\"og:image\"], .bookimg2 img, div.cover img").first().attr('src'),
+      author: $(".bookinfo .info p a[href^=\"/author/\"], .info p:nth-child(2) a, .author a, meta[property=\"og:novel:author\"]").first().text().trim(),
+      summary: $(".intro p, .intro, meta[property=\"og:description\"], .navtxt").first().text().trim(),
       status: NovelStatus.Ongoing,
       chapters: chapters.map((c, idx) => ({ ...c, chapterNumber: idx + 1 })),
     };
@@ -238,8 +214,8 @@ class Site69shubatwPlugin implements Plugin.PluginBase {
   async parseChapter(chapterPath: string): Promise<string> {
     const html = await this.requestHtml(this.resolveUrl(chapterPath));
     const $ = parseHTML(html);
-    const content = $(".txtnav, #txtcontent, #content, #chaptercontent, .content").first();
-    content.find("script, style, ins, .txtinfo, .bottom-ad, .contentadv, .hide720, .page1, .ad, .ads, h1").remove();
+    const content = $("#nr1, .txtnav, #txtcontent, #content, #chaptercontent").first();
+    content.find("script, style, ins, .txtinfo, .bottom-ad, .contentadv, .hide720, .page1, .ad, .ads, #ad, h1").remove();
     return content
       .text()
       .split(/\r?\n/)

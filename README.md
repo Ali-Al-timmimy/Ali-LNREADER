@@ -8,5 +8,5 @@ https://raw.githubusercontent.com/Ali-Al-timmimy/Ali-LNREADER/main/.dist/plugins
 
 ## Included Sources (2)
 
-- **台灣小說網 (TWKan)** (`twkan`, v1.0.0) — https://twkan.com
-- **69書吧 (69shuba.tw)** (`69shubatw`, v1.0.0) — https://69shuba.tw
+- **台灣小說網 (TWKan)** (`twkan`, v1.1.0) — https://twkan.com
+- **69書吧 (69shuba.tw)** (`69shubatw`, v1.1.0) — https://69shuba.tw
