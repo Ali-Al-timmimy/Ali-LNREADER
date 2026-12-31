@@ -16,7 +16,7 @@ class TwkanPlugin implements Plugin.PluginBase {
   name = "台灣小說網 (TWKan)";
   icon = "src/cn/twkan/icon.png";
   site = "https://twkan.com";
-  version = "1.1.0";
+  version = "1.2.0";
   webStorageUtilized = false;
   filters = {
   "sort": {
@@ -28,16 +28,16 @@ class TwkanPlugin implements Plugin.PluginBase {
         "value": "class"
       },
       {
-        "label": "الأكثر شهرة (صفحة واحدة · 熱門)",
+        "label": "آخر التحديثات (صفحات متعددة · /last)",
+        "value": "last"
+      },
+      {
+        "label": "الأكثر شهرة (熱門)",
         "value": "hot"
       },
       {
-        "label": "المكتملة (صفحة واحدة · 完本)",
+        "label": "المكتملة (完本)",
         "value": "full"
-      },
-      {
-        "label": "آخر التحديثات (صفحة واحدة · /last)",
-        "value": "last"
       },
       {
         "label": "الكتب الجديدة (最新上架)",
@@ -132,7 +132,7 @@ class TwkanPlugin implements Plugin.PluginBase {
     const sortVal = filters?.sort?.value;
     const catVal = filters?.category?.value;
     const tpl = showLatestNovels
-      ? "{site}/novels/newhot_{page}.html"
+      ? "{site}/last"
       : catVal && catVal !== '0'
       ? "{site}/novels/class/{category}_{page}.html"
       : sortVal === 'full'
@@ -146,9 +146,9 @@ class TwkanPlugin implements Plugin.PluginBase {
     const html = await this.requestHtml(url);
     const $ = parseHTML(html);
     const novels: Plugin.NovelItem[] = [];
-    $(".newbox ul li, .mybox ul li, #article_list_content li, ul.book_list li, .book-item, .book-coverlist").each((_, el) => {
+    $(".newbox ul li, .newnovels ul li, #article_list_content li, ul.book_list li, .book-item, .book-coverlist, table tr").each((_, el) => {
       const link = $(el).find("h3 a, .newnav h3 a, .bookname a, a.imgbox, a.cover, a[href*=\"/book/\"]").first().attr('href');
-      const name = $(el).find("h3 a, .newnav h3 a, .bookname a, h4.name a, h4.name, a[title]").first().text().trim();
+      const name = $(el).find("h3 a, .newnav h3 a, h3, .bookname a, h4.name a, h4.name, h4 a").first().text().trim();
       const cover = $(el).find("img").first().attr('src');
       if (link && name) novels.push({ name, path: link.replace(this.site, ''), cover });
     });
@@ -176,9 +176,9 @@ class TwkanPlugin implements Plugin.PluginBase {
         : await this.requestHtml(`${url}${url.includes('?') ? '&' : '?'}${this.searchQueryParam}=${encodeURIComponent(query)}`);
     const $ = parseHTML(html);
     const novels: Plugin.NovelItem[] = [];
-    $(".newbox ul li, .mybox ul li, #article_list_content li, ul.book_list li, .book-item, .book-coverlist").each((_, el) => {
+    $(".newbox ul li, .newnovels ul li, #article_list_content li, ul.book_list li, .book-item, .book-coverlist, table tr").each((_, el) => {
       const link = $(el).find("h3 a, .newnav h3 a, .bookname a, a.imgbox, a.cover, a[href*=\"/book/\"]").first().attr('href');
-      const name = $(el).find("h3 a, .newnav h3 a, .bookname a, h4.name a, h4.name, a[title]").first().text().trim();
+      const name = $(el).find("h3 a, .newnav h3 a, h3, .bookname a, h4.name a, h4.name, h4 a").first().text().trim();
       if (link && name) novels.push({ name, path: link.replace(this.site, '') });
     });
     return novels;

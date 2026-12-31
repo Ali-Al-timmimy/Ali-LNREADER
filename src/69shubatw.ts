@@ -16,7 +16,7 @@ class Site69shubatwPlugin implements Plugin.PluginBase {
   name = "69書吧 (69shuba.tw)";
   icon = "src/cn/69shubatw/icon.png";
   site = "https://69shuba.tw";
-  version = "1.1.0";
+  version = "1.2.0";
   webStorageUtilized = false;
   filters = {
   "sort": {
@@ -130,9 +130,9 @@ class Site69shubatwPlugin implements Plugin.PluginBase {
     const html = await this.requestHtml(url);
     const $ = parseHTML(html);
     const novels: Plugin.NovelItem[] = [];
-    $(".book-coverlist, .newbox ul li, .mybox ul li, .list_box li, .search-list li, .item, .bookbox, article").each((_, el) => {
+    $(".book-coverlist, .newbox ul li, .list_box li, .search-list li, .item, .bookbox, article").each((_, el) => {
       const link = $(el).find("a[href*=\"/book/\"]").first().attr('href');
-      const name = $(el).find("h3 a, h4 a, .name a, .title a, a[title], a").first().text().trim();
+      const name = $(el).find("h4 a, h3 a, h4, h3, .name a, .title a, a[title]").first().text().trim();
       const cover = $(el).find("img").first().attr('src');
       if (link && name) novels.push({ name, path: link.replace(this.site, ''), cover });
     });
@@ -160,9 +160,9 @@ class Site69shubatwPlugin implements Plugin.PluginBase {
         : await this.requestHtml(`${url}${url.includes('?') ? '&' : '?'}${this.searchQueryParam}=${encodeURIComponent(query)}`);
     const $ = parseHTML(html);
     const novels: Plugin.NovelItem[] = [];
-    $(".book-coverlist, .newbox ul li, .mybox ul li, .list_box li, .search-list li, .item, .bookbox, article").each((_, el) => {
+    $(".book-coverlist, .newbox ul li, .list_box li, .search-list li, .item, .bookbox, article").each((_, el) => {
       const link = $(el).find("a[href*=\"/book/\"]").first().attr('href');
-      const name = $(el).find("h3 a, h4 a, .name a, .title a, a[title], a").first().text().trim();
+      const name = $(el).find("h4 a, h3 a, h4, h3, .name a, .title a, a[title]").first().text().trim();
       if (link && name) novels.push({ name, path: link.replace(this.site, '') });
     });
     return novels;

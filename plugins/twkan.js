@@ -15,7 +15,7 @@ var CFG = {
   "id": "twkan",
   "name": "台灣小說網 (TWKan)",
   "site": "https://twkan.com",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "iconUrl": "https://twkan.com/images/m_ios72.png",
   "lang": "中文, 汉语, 漢語",
   "template": "shuba69_twkan",
@@ -23,7 +23,7 @@ var CFG = {
   "cloudflareMode": "auto_then_webview",
   "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
   "popularUrlPattern": "{site}/novels/class/0_{page}.html",
-  "latestUrlPattern": "{site}/novels/newhot_{page}.html",
+  "latestUrlPattern": "{site}/last",
   "categoryUrlPattern": "{site}/novels/class/{category}_{page}.html",
   "rankUrlPattern": "{site}/novels/{sort}",
   "fullUrlPattern": "{site}/novels/full",
@@ -34,8 +34,8 @@ var CFG = {
   "novelPathPattern": "/book/{id}.html",
   "chapterAjaxPattern": "/ajax_novels/chapterlist/{id}.html",
   "chapterCatalogFallbackPattern": "/book/{id}/index.html",
-  "listItemSelector": ".newbox ul li, .mybox ul li, #article_list_content li, ul.book_list li, .book-item, .book-coverlist",
-  "listTitleSelector": "h3 a, .newnav h3 a, .bookname a, h4.name a, h4.name, a[title]",
+  "listItemSelector": ".newbox ul li, .newnovels ul li, #article_list_content li, ul.book_list li, .book-item, .book-coverlist, table tr",
+  "listTitleSelector": "h3 a, .newnav h3 a, h3, .bookname a, h4.name a, h4.name, h4 a",
   "listLinkSelector": "h3 a, .newnav h3 a, .bookname a, a.imgbox, a.cover, a[href*=\"/book/\"]",
   "listCoverSelector": "img",
   "novelTitleSelector": ".booknav2 h1 a, .booknav2 h1, .bookinfo h1, h1",
@@ -566,6 +566,90 @@ function extractShubaTocPage($, baseSite, currentUrl) {
   };
 }
 
+function isPlaceholderCover(rawUrl) {
+  var u = String(rawUrl || "").trim().toLowerCase();
+  if (!u || u === "about:blank") return true;
+  if (u.indexOf("data:image/") === 0) return true;
+  if (/\/(nopic|nocover|noimg|no-img|loading|blank|spacer|grey|gray|placeholder|default_cover|default)\b/i.test(u)) return true;
+  if (/(nopic|nocover|loading|spacer|grey|blank)\.(gif|png|jpg|jpeg|webp)(\?|$)/i.test(u)) return true;
+  return false;
+}
+
+function buildJieqiCoverUrl(bookId, baseSite) {
+  var num = parseInt(String(bookId || ""), 10);
+  if (!bookId || isNaN(num) || num <= 0) return undefined;
+  var folder = Math.floor(num / 1000);
+  return String(baseSite || "").replace(/\/+$/, "") + "/files/article/image/" + folder + "/" + num + "/" + num + "s.jpg";
+}
+
+function extractBgImageUrl($node) {
+  if (!$node || !$node.length) return "";
+  var style = $node.attr("style") || "";
+  if (!style) return "";
+  var m = style.match(/background(?:-image)?\s*:\s*url\(\s*["']?([^"')]+)["']?\s*\)/i);
+  return m && m[1] ? m[1].trim() : "";
+}
+
+function extractImgCoverAttr($img) {
+  if (!$img || !$img.length) return "";
+  var attrs = ["data-src", "data-original", "data-lazy-src", "data-lazy", "data-echo", "data-bg", "data-url", "data-cover", "src"];
+  for (var i = 0; i < attrs.length; i++) {
+    var val = $img.attr(attrs[i]);
+    if (val && !isPlaceholderCover(val)) return val.trim();
+  }
+  var srcset = $img.attr("data-srcset") || $img.attr("srcset") || "";
+  if (srcset) {
+    var first = srcset.split(",")[0].trim().split(/\s+/)[0];
+    if (first && !isPlaceholderCover(first)) return first;
+  }
+  return "";
+}
+
+function extractNextPageUrl($, currentUrl, nextPageNo, baseSite) {
+  var nextStr = String(nextPageNo);
+  var found = "";
+  var curClean = String(currentUrl || "").replace(/#.*$/, "");
+
+  var candidates = $("a[rel='next'], a.next, .pagelink a, .page a, .pages a, .pagination a, #pagelink a, .pagebar a, .listpage a, a:contains('下一頁'), a:contains('下一页'), a:contains('Next')");
+  candidates.each(function (_, el) {
+    if (found) return;
+    var $a = $(el);
+    var href = ($a.attr("href") || "").trim();
+    if (!href || href === "#" || /^javascript:/i.test(href)) return;
+    var text = $a.text().replace(/\s+/g, " ").trim();
+    var abs = absoluteUrl(href, baseSite);
+    if (!abs || isSameUrl(abs, curClean)) return;
+    if (
+      $a.attr("rel") === "next" ||
+      $a.hasClass("next") ||
+      /^(下一頁|下一页|下页|next|›|»|>|⟩)$/i.test(text) ||
+      /下一頁|下一页/.test(text) ||
+      text === nextStr
+    ) {
+      found = abs;
+    }
+  });
+
+  if (!found) {
+    $("a").each(function (_, el) {
+      if (found) return;
+      var $a = $(el);
+      var text = $a.text().replace(/\s+/g, " ").trim();
+      if (!/^(下一頁|下一页)$/.test(text)) return;
+      var href = ($a.attr("href") || "").trim();
+      if (!href || href === "#" || /^javascript:/i.test(href)) return;
+      var abs = absoluteUrl(href, baseSite);
+      if (abs && !isSameUrl(abs, curClean)) found = abs;
+    });
+  }
+
+  return found;
+}
+
+function hasPaginationContainer($) {
+  return $(".pagelink, #pagelink, .pagebar, .pagination, .pages, .listpage, .page_num, .page").find("a").length >= 1;
+}
+
 function TwkanPlugin() {
   this.id = CFG.id;
   this.name = CFG.name;
@@ -591,16 +675,16 @@ function TwkanPlugin() {
         "value": "class"
       },
       {
-        "label": "الأكثر شهرة (صفحة واحدة · 熱門)",
+        "label": "آخر التحديثات (صفحات متعددة · /last)",
+        "value": "last"
+      },
+      {
+        "label": "الأكثر شهرة (熱門)",
         "value": "hot"
       },
       {
-        "label": "المكتملة (صفحة واحدة · 完本)",
+        "label": "المكتملة (完本)",
         "value": "full"
-      },
-      {
-        "label": "آخر التحديثات (صفحة واحدة · /last)",
-        "value": "last"
       },
       {
         "label": "الكتب الجديدة (最新上架)",
@@ -653,6 +737,9 @@ function TwkanPlugin() {
     "type": FilterTypes.Picker
   }
 };
+  this._nextPageUrls = {};
+  this._endedFilters = {};
+  this._browseSeenPaths = {};
 }
 
 TwkanPlugin.prototype.buildHeaders = function (extra, referer) {
@@ -750,45 +837,122 @@ TwkanPlugin.prototype.parseNovelListFromHtml = function (html) {
   var self = this;
   var $ = load(html);
   var results = [];
-  var seen = {};
+  var seenMap = {};
+  var isBookFamily = CFG.template === "shuba69_twkan" || CFG.template === "shuba69tw";
 
-  function addItem(name, rawHref, rawCover) {
+  function extractCardCover($el, $link, bookId) {
+    var imgs = $el.find(CFG.listCoverSelector);
+    for (var i = 0; i < imgs.length; i++) {
+      var found = extractImgCoverAttr($(imgs[i]));
+      if (found) return found;
+    }
+    var bg = extractBgImageUrl($el) || extractBgImageUrl($link);
+    if (bg && !isPlaceholderCover(bg)) return bg;
+    var styled = $el.find("[style*='background']");
+    for (var j = 0; j < styled.length; j++) {
+      var bg2 = extractBgImageUrl($(styled[j]));
+      if (bg2 && !isPlaceholderCover(bg2)) return bg2;
+    }
+    if (isBookFamily && bookId) {
+      return buildJieqiCoverUrl(bookId, self.site) || "";
+    }
+    return "";
+  }
+
+  function addItem(name, rawHref, rawCover, isFallbackCoverOnly) {
     var cleanName = String(name || "").replace(/\s+/g, " ").trim();
     var path = normalizePath(rawHref, self.site);
-    if (!cleanName || !path) return;
-    if (/\/(class|rank|full|hot|newhot|search|login|register|history|user|author|top)\b/i.test(path) && !/\/book\/\d+|\/novel\/[^/]+|\/series\/[^/]+/i.test(path)) {
+    if (!path) return;
+    if (isBookFamily) {
+      if (!/\/book\/\d+(?:\.html|\/)?$/i.test(path)) return;
+    } else {
+      if (/\/(class|rank|full|hot|newhot|search|login|register|history|user|userprofile|reviews|booklist|author|top)\b/i.test(path) && !/\/book\/\d+|\/novel\/[^/]+|\/series\/[^/]+/i.test(path)) {
+        return;
+      }
+    }
+    var cleanCover = rawCover && !isPlaceholderCover(rawCover) ? absoluteUrl(rawCover, self.site) : undefined;
+    var existing = seenMap[path];
+    if (existing) {
+      if (!existing.cover && cleanCover) {
+        existing.cover = cleanCover;
+      } else if (cleanCover && existing.cover && /\/files\/article\/image\//i.test(existing.cover) && !/\/files\/article\/image\//i.test(cleanCover) && !isFallbackCoverOnly) {
+        // Prefer an explicit real DOM cover over a synthesized Jieqi fallback if found
+        existing.cover = cleanCover;
+      }
+      if (!isFallbackCoverOnly && cleanName && cleanName.length >= 2 && existing.name.indexOf(cleanName) === 0 && cleanName.length < existing.name.length) {
+        existing.name = cleanName;
+      }
       return;
     }
-    if (seen[path]) return;
-    seen[path] = true;
-    var cover = rawCover ? absoluteUrl(rawCover, self.site) : undefined;
-    results.push({ name: cleanName, path: path, cover: cover });
+    if (isFallbackCoverOnly && results.length > 0) return;
+    if (!cleanName) return;
+    var bookId = extractBookId(path);
+    var finalCover = cleanCover || (isBookFamily && bookId ? buildJieqiCoverUrl(bookId, self.site) : undefined);
+    var item = { name: cleanName, path: path, cover: finalCover };
+    seenMap[path] = item;
+    results.push(item);
   }
 
   var items = $(CFG.listItemSelector);
   items.each(function (_, el) {
     var $el = $(el);
+    // Skip container rows that hold multiple distinct books (e.g., wrapper tables/lists)
+    var bookLinks = $el.find('a[href*="/book/"]');
+    if (isBookFamily && bookLinks.length > 4) return;
     var $link = $el.find(CFG.listLinkSelector).first();
     var href = $link.attr("href") || $el.attr("href");
+    if (!href) return;
+    var path = normalizePath(href, self.site);
+    var bookId = extractBookId(path);
     var $titleEl = $el.find(CFG.listTitleSelector).first();
-    var title = $titleEl.attr("title") || $titleEl.text() || $link.attr("title") || $link.text();
-    var $img = $el.find(CFG.listCoverSelector).first();
-    var cover = $img.attr("data-src") || $img.attr("data-original") || $img.attr("data-lazy-src") || $img.attr("src");
-    addItem(title, href, cover);
+    var title = $titleEl.attr("title") || $titleEl.text() || $link.attr("title") || $link.find("img").attr("alt") || $link.text();
+    var cover = extractCardCover($el, $link, "");
+    addItem(title, href, cover, false);
+    if (!cover && isBookFamily && bookId && seenMap[path] && !seenMap[path].cover) {
+      seenMap[path].cover = buildJieqiCoverUrl(bookId, self.site);
+    }
   });
 
-  if (results.length === 0) {
-    $('a[href*="/book/"], a[href*="/novel/"], a[href*="/series/"]').each(function (_, el) {
-      var $a = $(el);
-      var href = $a.attr("href") || "";
-      if (!/\/(book|novel|series)\/[a-zA-Z0-9_-]+(?:\.html|\/)?$/i.test(href.replace(self.site, ""))) return;
-      var title = $a.attr("title") || $a.find("img").attr("alt") || $a.text();
-      var img = $a.find("img").first();
-      var cover = img.attr("data-src") || img.attr("data-original") || img.attr("src");
+  // Backfill missing/placeholder covers from split <a><img/></a> elements OR parse full list if selector missed
+  var splitCovers = {};
+  $('a[href*="/book/"], a[href*="/novel/"], a[href*="/series/"]').each(function (_, el) {
+    var $a = $(el);
+    var href = $a.attr("href") || "";
+    if (!/\/(book|novel|series)\/[a-zA-Z0-9_-]+(?:\.html|\/)?$/i.test(href.replace(self.site, ""))) return;
+    var normPath = normalizePath(href, self.site);
+    var img = $a.find("img").first();
+    var cover = extractImgCoverAttr(img) || extractBgImageUrl($a);
+    if (normPath && cover && !isPlaceholderCover(cover) && !splitCovers[normPath]) {
+      splitCovers[normPath] = cover;
+    }
+  });
+
+  var hadItems = results.length > 0;
+  $('a[href*="/book/"], a[href*="/novel/"], a[href*="/series/"]').each(function (_, el) {
+    var $a = $(el);
+    var href = $a.attr("href") || "";
+    if (!/\/(book|novel|series)\/[a-zA-Z0-9_-]+(?:\.html|\/)?$/i.test(href.replace(self.site, ""))) return;
+    var normPath = normalizePath(href, self.site);
+    var img = $a.find("img").first();
+    var cover = extractImgCoverAttr(img) || extractBgImageUrl($a) || splitCovers[normPath] || "";
+    var title = $a.attr("title") || img.attr("alt") || $a.find("h3, h4").first().text() || $a.text();
+    if (!hadItems) {
       if (title && title.trim().length > 1) {
-        addItem(title, href, cover);
+        addItem(title, href, cover, false);
       }
-    });
+    } else if (cover) {
+      addItem(title, href, cover, true);
+    }
+  });
+
+  // Ensure every book-family item has a valid cover URL using Jieqi formula
+  if (isBookFamily) {
+    for (var ri = 0; ri < results.length; ri++) {
+      if (!results[ri].cover || isPlaceholderCover(results[ri].cover)) {
+        var rId = extractBookId(results[ri].path);
+        if (rId) results[ri].cover = buildJieqiCoverUrl(rId, self.site);
+      }
+    }
   }
 
   return results;
@@ -955,10 +1119,27 @@ TwkanPlugin.prototype.finalizeChapters = function (chapters) {
   return out;
 };
 
+TwkanPlugin.prototype.getFilterKey = function (showLatestNovels, filters) {
+  var sortVal = filters && filters.sort ? String(filters.sort.value || "") : "";
+  var catVal = filters && filters.category ? String(filters.category.value || "") : "";
+  return (showLatestNovels ? "latest" : "pop") + "|" + sortVal + "|" + catVal;
+};
+
 TwkanPlugin.prototype.buildPopularUrl = function (pageNo, showLatestNovels, filters) {
   var page = pageNo || 1;
   var sortVal = filters && filters.sort ? String(filters.sort.value || "") : "";
   var catVal = filters && filters.category ? String(filters.category.value || "") : "";
+  var filterKey = this.getFilterKey(showLatestNovels, filters);
+
+  // Follow the exact next-page URL discovered from the previous page's HTML pagination links
+  if (page > 1) {
+    if (this._nextPageUrls[filterKey + ":" + page]) {
+      return this._nextPageUrls[filterKey + ":" + page];
+    }
+    if (this._endedFilters[filterKey]) {
+      return null;
+    }
+  }
 
   var tpl = "";
   var singlePage = false;
@@ -971,15 +1152,14 @@ TwkanPlugin.prototype.buildPopularUrl = function (pageNo, showLatestNovels, filt
     tpl = this.site + "/";
     singlePage = true;
   } else if (sortVal === "last" && /twkan/i.test(this.site)) {
-    tpl = this.site + "/last";
-    singlePage = true;
+    tpl = page === 1 ? this.site + "/last" : this.site + "/novels/newhot_{page}.html";
   } else if (sortVal === "hot" && /twkan/i.test(this.site)) {
     tpl = this.site + "/novels/hot";
     singlePage = true;
   } else if (sortVal === "full" && CFG.fullUrlPattern) {
     tpl = CFG.fullUrlPattern;
   } else if (sortVal === "newhot" && CFG.latestUrlPattern) {
-    tpl = CFG.latestUrlPattern;
+    tpl = /twkan/i.test(this.site) ? this.site + "/novels/newhot_{page}.html" : CFG.latestUrlPattern;
   } else if (sortVal === "class" && CFG.categoryUrlPattern) {
     tpl = CFG.categoryUrlPattern;
     catVal = catVal || "0";
@@ -987,6 +1167,10 @@ TwkanPlugin.prototype.buildPopularUrl = function (pageNo, showLatestNovels, filt
     tpl = CFG.rankUrlPattern;
   } else {
     tpl = CFG.popularUrlPattern;
+  }
+
+  if (showLatestNovels && /twkan/i.test(this.site) && page > 1 && !tpl.includes("{page}")) {
+    tpl = this.site + "/novels/newhot_{page}.html";
   }
 
   if (!tpl.includes("{page}")) {
@@ -1007,9 +1191,22 @@ TwkanPlugin.prototype.buildPopularUrl = function (pageNo, showLatestNovels, filt
 TwkanPlugin.prototype.popularNovels = async function (pageNo, options) {
   var opts = options || {};
   var page = pageNo || 1;
+  var filterKey = this.getFilterKey(Boolean(opts.showLatestNovels), opts.filters);
+
+  if (page === 1) {
+    this._browseSeenPaths[filterKey] = {};
+    this._endedFilters[filterKey] = false;
+    var nKeys = Object.keys(this._nextPageUrls);
+    for (var nk = 0; nk < nKeys.length; nk++) {
+      if (nKeys[nk].indexOf(filterKey + ":") === 0) {
+        delete this._nextPageUrls[nKeys[nk]];
+      }
+    }
+  }
+
   var url = this.buildPopularUrl(page, Boolean(opts.showLatestNovels), opts.filters);
 
-  // Single-page lists (e.g. /novels/hot, /novels/full, /last, homepage) return [] on page > 1 instead of 404
+  // Single-page lists or filters that reached their final page return [] cleanly
   if (!url) {
     return [];
   }
@@ -1021,18 +1218,47 @@ TwkanPlugin.prototype.popularNovels = async function (pageNo, options) {
 
   if (res.status === 404 || !res.html) {
     if (page > 1) {
+      this._endedFilters[filterKey] = true;
       return [];
     }
-    // Page 1 route returned 404 (e.g. mirror domain difference) -> gracefully fall back to homepage
     var homeUrl = this.site + "/";
     if (!isSameUrl(url, homeUrl)) {
       var homeRes = await this.requestHtml(homeUrl, { referer: homeUrl });
-      return this.parseNovelListFromHtml(homeRes.html);
+      var homeList = this.parseNovelListFromHtml(homeRes.html);
+      var seenHome = this._browseSeenPaths[filterKey] || {};
+      for (var hi = 0; hi < homeList.length; hi++) seenHome[homeList[hi].path] = true;
+      this._browseSeenPaths[filterKey] = seenHome;
+      this._endedFilters[filterKey] = true;
+      return homeList;
     }
     return [];
   }
 
-  return this.parseNovelListFromHtml(res.html);
+  // Record real next-page URL from the site's HTML pagination bar
+  var $p = load(res.html);
+  var nextUrl = extractNextPageUrl($p, res.finalUrl || url, page + 1, this.site);
+  if (nextUrl) {
+    this._nextPageUrls[filterKey + ":" + (page + 1)] = nextUrl;
+  } else if (hasPaginationContainer($p)) {
+    this._endedFilters[filterKey] = true;
+  }
+
+  var list = this.parseNovelListFromHtml(res.html);
+  var seen = this._browseSeenPaths[filterKey] || (this._browseSeenPaths[filterKey] = {});
+  var unique = [];
+  for (var i = 0; i < list.length; i++) {
+    if (seen[list[i].path]) continue;
+    seen[list[i].path] = true;
+    unique.push(list[i]);
+  }
+
+  // Prevent duplicate-page infinite loops that cause blank/glitching FlatList rows in LNReader
+  if (page > 1 && unique.length === 0) {
+    this._endedFilters[filterKey] = true;
+    return [];
+  }
+
+  return unique;
 };
 
 TwkanPlugin.prototype.searchNovels = async function (searchTerm, pageNo) {
@@ -1141,10 +1367,13 @@ TwkanPlugin.prototype.parseNovel = async function (novelPath) {
     "Untitled Novel";
 
   var coverEl = $(CFG.novelCoverSelector).first();
-  var coverRaw = coverEl.attr("content") || coverEl.attr("data-src") || coverEl.attr("data-original") || coverEl.attr("src");
-  var cover = coverRaw ? absoluteUrl(coverRaw, this.site) : undefined;
-  if (!cover && bookId && /twkan/i.test(this.site)) {
-    cover = this.site + "/files/article/image/" + bookId.substring(0, 2) + "/" + bookId + "/" + bookId + "s.jpg";
+  var coverRaw =
+    coverEl.attr("content") ||
+    extractImgCoverAttr(coverEl) ||
+    extractBgImageUrl(coverEl);
+  var cover = coverRaw && !isPlaceholderCover(coverRaw) ? absoluteUrl(coverRaw, this.site) : undefined;
+  if (!cover && bookId && (CFG.template === "shuba69_twkan" || CFG.template === "shuba69tw" || /twkan|69shuba/i.test(this.site))) {
+    cover = buildJieqiCoverUrl(bookId, this.site);
   }
 
   var authorEl = $(CFG.novelAuthorSelector).first();
